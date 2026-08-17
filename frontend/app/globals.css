@@ -1,0 +1,183 @@
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  background: #0f1115;
+  color: #e6e6e6;
+}
+
+.container {
+  max-width: 720px;
+  margin: 0 auto;
+  padding: 2rem 1.25rem 4rem;
+}
+
+h1 {
+  margin-bottom: 0.25rem;
+  font-size: 1.6rem;
+}
+
+.subtitle {
+  color: #9aa0a6;
+  margin-top: 0;
+  margin-bottom: 1.5rem;
+  font-size: 0.9rem;
+}
+
+.controls {
+  display: flex;
+  gap: 1.5rem;
+  margin-bottom: 1.25rem;
+  flex-wrap: wrap;
+}
+
+.controls label {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  font-size: 0.85rem;
+  color: #9aa0a6;
+}
+
+select,
+input[type="number"],
+input[type="text"] {
+  background: #1a1d24;
+  border: 1px solid #2c2f38;
+  color: #e6e6e6;
+  border-radius: 6px;
+  padding: 0.45rem 0.6rem;
+  font-size: 0.9rem;
+}
+
+.record-button {
+  padding: 0.75rem 1.5rem;
+  border-radius: 8px;
+  border: none;
+  background: #4f8cff;
+  color: white;
+  font-size: 1rem;
+  cursor: pointer;
+}
+
+.record-button.recording {
+  background: #ff4f5e;
+}
+
+.record-button:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.recording-indicator {
+  margin-left: 0.75rem;
+  color: #ff4f5e;
+}
+
+.text-form {
+  display: flex;
+  gap: 0.5rem;
+  margin: 1.25rem 0;
+}
+
+.text-form input {
+  flex: 1;
+}
+
+.text-form button {
+  padding: 0.5rem 1rem;
+  border-radius: 6px;
+  border: none;
+  background: #2c2f38;
+  color: #e6e6e6;
+  cursor: pointer;
+}
+
+.text-form button:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.status {
+  color: #9aa0a6;
+}
+
+.error-text {
+  color: #ff6b6b;
+}
+
+.results {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+  margin-top: 1.5rem;
+}
+
+.card {
+  background: #171a21;
+  border: 1px solid #262a33;
+  border-radius: 10px;
+  padding: 1rem 1.25rem;
+}
+
+.label {
+  text-transform: uppercase;
+  font-size: 0.7rem;
+  letter-spacing: 0.05em;
+  color: #7d838f;
+  margin: 0 0 0.35rem;
+}
+
+.query-text {
+  font-size: 1.05rem;
+  margin-top: 0;
+}
+
+.declined {
+  color: #ffb454;
+}
+
+table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.9rem;
+}
+
+table td {
+  padding: 0.3rem 0;
+  border-bottom: 1px solid #262a33;
+}
+
+table td:last-child {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.budget-note {
+  font-size: 0.85rem;
+  margin-top: 0.75rem;
+  margin-bottom: 0;
+}
+
+.budget-note.ok {
+  color: #5fd48b;
+}
+
+.budget-note.over {
+  color: #ffb454;
+}
+
+details summary {
+  cursor: pointer;
+  color: #9aa0a6;
+  font-size: 0.85rem;
+}
+
+details ol {
+  padding-left: 1.25rem;
+  font-size: 0.85rem;
+  color: #c7cad1;
+}
