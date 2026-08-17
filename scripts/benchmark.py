@@ -43,7 +43,7 @@ DEFAULT_QUERIES = [
 STAGES = ["stt_ms", "embedding_ms", "retrieval_ms", "retrieval_stage_ms", "generation_ms", "guardrails_ms", "total_ms"]
 
 
-def load_text_queries() -> list[str]:
+def load_text_queries(num_queries: int = 20) -> list[str]:
     sample_path = DATA_DIR / "sample_queries.jsonl"
     if sample_path.exists():
         queries = []
@@ -52,8 +52,8 @@ def load_text_queries() -> list[str]:
                 if line.strip():
                     queries.append(json.loads(line)["query"])
         if queries:
-            return queries[:20]
-    return DEFAULT_QUERIES
+            return queries[:num_queries]
+    return DEFAULT_QUERIES[:num_queries]
 
 
 def percentile(values: list[float], pct: float) -> float:
@@ -67,8 +67,8 @@ def percentile(values: list[float], pct: float) -> float:
     return ordered[f] + (ordered[c] - ordered[f]) * (k - f)
 
 
-def run_text_mode(base_url: str, strategy: str, top_k: int, repeats: int) -> list[dict]:
-    queries = load_text_queries()
+def run_text_mode(base_url: str, strategy: str, top_k: int, repeats: int, num_queries: int) -> list[dict]:
+    queries = load_text_queries(num_queries)
     records = []
     with httpx.Client(timeout=120.0) as client:
         for query in queries:
@@ -155,12 +155,15 @@ def main() -> None:
     parser.add_argument("--strategy", choices=["fixed", "semantic"], default="semantic")
     parser.add_argument("--top-k", type=int, default=5)
     parser.add_argument("--repeats", type=int, default=5)
+    parser.add_argument(
+        "--num-queries", type=int, default=20, help="text mode only: cap on distinct queries (each run `--repeats` times)"
+    )
     args = parser.parse_args()
 
     print(f"Benchmarking {args.base_url} in {args.mode!r} mode, strategy={args.strategy!r}, repeats={args.repeats}\n")
 
     if args.mode == "text":
-        records = run_text_mode(args.base_url, args.strategy, args.top_k, args.repeats)
+        records = run_text_mode(args.base_url, args.strategy, args.top_k, args.repeats, args.num_queries)
     else:
         records = run_voice_mode(args.base_url, args.audio_dir, args.strategy, args.top_k, args.repeats)
 

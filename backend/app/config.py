@@ -22,11 +22,19 @@ class Settings(BaseSettings):
     sarvam_max_retries: int = 3
 
     # Ollama
+    # Default is llama3.2:3b: on a 4GB-VRAM GPU it fully offloads (100% GPU,
+    # confirmed via `ollama ps`) at num_ctx=2048, roughly 2x faster generation
+    # than llama3.1:8b (which only partially offloads — ~42% GPU/58% CPU on
+    # the same hardware, since its ~4.9GB of weights don't fit in ~3.2GB free
+    # VRAM). See README.md "Model choice" section for the full comparison.
+    # llama3.1:8b remains fully supported — set OLLAMA_MODEL=llama3.1:8b and
+    # unset/remove OLLAMA_NUM_CTX (or raise it) to fall back to it.
     ollama_base_url: str = "http://localhost:11434"
-    ollama_model: str = "llama3.1:8b"
+    ollama_model: str = "llama3.2:3b"
     ollama_timeout_seconds: float = 60.0
     ollama_max_retries: int = 3
     ollama_num_predict: int = 400
+    ollama_num_ctx: int | None = 2048  # None = Ollama's per-model default; lower values fit fully on a small GPU
 
     # Embeddings / retrieval
     embedding_model_name: str = "sentence-transformers/all-MiniLM-L6-v2"

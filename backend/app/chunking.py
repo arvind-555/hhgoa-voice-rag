@@ -130,30 +130,10 @@ class SemanticChunker(Chunker):
         current: list[str] = []
         current_words = 0
 
-        i = 0
-        while i < len(sentences):
-            sentence = sentences[i]
-            s_words = word_count(sentence)
-            if current and current_words + s_words > self.max_words:
-                chunks.append(
-                    Chunk(
-                        chunk_id=f"{doc_id}::semantic::{position}",
-                        doc_id=doc_id,
-                        text=" ".join(current),
-                        strategy=self.name,
-                        position=position,
-                    )
-                )
-                position += 1
-                overlap_sentences = current[-self.sentence_overlap :] if self.sentence_overlap else []
-                current = list(overlap_sentences)
-                current_words = word_count(" ".join(current))
-                continue  # retry this sentence against the fresh chunk
-            current.append(sentence)
-            current_words += s_words
-            i += 1
-
-        if current:
+        def flush() -> None:
+            nonlocal position
+            if not current:
+                return
             chunks.append(
                 Chunk(
                     chunk_id=f"{doc_id}::semantic::{position}",
@@ -163,6 +143,31 @@ class SemanticChunker(Chunker):
                     position=position,
                 )
             )
+            position += 1
+
+        # A single forward pass over sentences — guaranteed O(len(sentences))
+        # chunks, unlike a retry/continue loop, which can spin forever when a
+        # lone sentence exceeds max_words on its own (see git history: an
+        # earlier version OOM'd on pathological punctuation-sparse passages
+        # because the carried-over overlap kept re-forming identically and
+        # never stopped overflowing).
+        for sentence in sentences:
+            s_words = word_count(sentence)
+            if current and current_words + s_words > self.max_words:
+                flush()
+                overlap_sentences = current[-self.sentence_overlap :] if self.sentence_overlap else []
+                current = list(overlap_sentences)
+                current_words = word_count(" ".join(current))
+                # Even the carried-over overlap alone doesn't leave room for
+                # this sentence — drop the overlap rather than loop; a single
+                # sentence must never be blocked from making progress.
+                if current and current_words + s_words > self.max_words:
+                    current = []
+                    current_words = 0
+            current.append(sentence)
+            current_words += s_words
+
+        flush()
         return chunks
 
 

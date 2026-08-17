@@ -35,12 +35,17 @@ class OllamaGenerator:
         timeout_seconds: float,
         max_retries: int,
         num_predict: int,
+        num_ctx: int | None = None,
     ):
         self.base_url = base_url.rstrip("/")
         self.model = model
         self.timeout_seconds = timeout_seconds
         self.max_retries = max_retries
         self.num_predict = num_predict
+        # Smaller context = smaller KV cache = more likely to fit fully on a
+        # VRAM-constrained GPU. Left unset (Ollama's per-model default)
+        # unless explicitly configured — see OLLAMA_NUM_CTX in config.py.
+        self.num_ctx = num_ctx
 
     def generate(self, query: str, chunks: list[RetrievedChunk]) -> str:
         prompt = build_prompt(query, chunks)
@@ -52,6 +57,9 @@ class OllamaGenerator:
             retry=retry_if_exception_type((httpx.TimeoutException, httpx.ConnectError)),
         )
         def _call() -> httpx.Response:
+            options = {"num_predict": self.num_predict, "temperature": 0.2}
+            if self.num_ctx is not None:
+                options["num_ctx"] = self.num_ctx
             with httpx.Client(timeout=self.timeout_seconds) as client:
                 return client.post(
                     f"{self.base_url}/api/generate",
@@ -59,7 +67,7 @@ class OllamaGenerator:
                         "model": self.model,
                         "prompt": prompt,
                         "stream": False,
-                        "options": {"num_predict": self.num_predict, "temperature": 0.2},
+                        "options": options,
                     },
                 )
 

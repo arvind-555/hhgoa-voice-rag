@@ -90,8 +90,10 @@ frontend/            Next.js app — mic recorder, text fallback, results view
 - Node 18+
 - [Ollama](https://ollama.com) installed and running, with the model pulled:
   ```
-  ollama pull llama3.1:8b
+  ollama pull llama3.2:3b
   ```
+  (Optionally also `ollama pull llama3.1:8b` for the fallback option — see
+  "Model choice" below.)
 - A Sarvam API key (free credits) — https://www.sarvam.ai
 
 ## Backend setup
@@ -151,6 +153,34 @@ Hit@k retrieval accuracy against the sample queries pulled during ingest
 (using the dataset's own `is_selected` relevance judgments as ground
 truth). Writes `backend/data/chunking_comparison.json`.
 
+## Model choice: llama3.2:3b (default) vs llama3.1:8b (fallback)
+
+Dev hardware for this build is a laptop with a 4GB-VRAM GTX 1650. That
+matters for local generation speed:
+
+- **llama3.1:8b** needs ~4.9GB just for weights, which doesn't fit in the
+  ~3.2GB actually free on this GPU (Windows/display already claims some).
+  Ollama auto-splits the model — confirmed via `ollama ps` and the server
+  log (`load_tensors: offloaded 13/33 layers to GPU`) — leaving it at a
+  **58%/42% CPU/GPU** split. This is Ollama doing the best it can, not a
+  driver or config bug; no amount of context-window tuning closes a 1.7GB
+  shortfall in raw weight size.
+- **llama3.2:3b** needs only ~2GB, and at `OLLAMA_NUM_CTX=2048` it fits
+  **entirely** on GPU — confirmed **100% GPU**, 29/29 layers offloaded, via
+  the same two checks. Generation latency is roughly **2x faster** as a
+  result (see benchmark numbers below).
+
+Answer quality/groundedness was spot-checked head-to-head on several
+on-topic queries (same retrieved context, both models) before switching the
+default — both produced correct, grounded answers; 3b's phrasing runs
+slightly more verbose but not materially worse.
+
+**To fall back to llama3.1:8b:** set `OLLAMA_MODEL=llama3.1:8b` in
+`backend/.env` and leave `OLLAMA_NUM_CTX` unset (raising or clearing it
+doesn't help 8b fit fully on GPU regardless — there's no VRAM benefit to
+constraining its context, only a capability trade-off). The code path is
+identical either way; nothing else changes.
+
 ## Benchmark
 
 ```bash
@@ -158,10 +188,33 @@ truth). Writes `backend/data/chunking_comparison.json`.
 python scripts/benchmark.py --mode text --repeats 5
 
 # End-to-end including STT, once you have recorded sample audio files
-python scripts/benchmark.py --mode voice --audio-dir ./test_audio --repeats 3
+python scripts/benchmark.py --mode voice --audio-dir ./test_audio --repeats 5
 ```
 
 Prints and saves P50/P70/P100 per stage to `backend/data/benchmark_results_<mode>.json`.
+
+**Final numbers for submission** (llama3.2:3b, 100% GPU, semantic chunking
+strategy, 2000-row corpus / 20,165 chunks, 15 real voice samples — 3 test
+files × 5 repeats, real Sarvam STT calls):
+
+| Stage | P50 | P70 | P100 | mean |
+|---|---|---|---|---|
+| STT (Sarvam) | 690ms | 809ms | 1824ms | 846ms |
+| **Retrieval stage** (embed + FAISS) | **11.0ms** | **13.5ms** | 825ms* | 66ms |
+| Generation (Ollama, llama3.2:3b, 100% GPU) | 3280ms | 3347ms | 9961ms* | 3942ms |
+| Total end-to-end | 4012ms | 4447ms | 12215ms* | 4854ms |
+
+\* All three P100 values come from the *same single request* — the first
+call of the run, which paid a one-time cold-start cost (the freshly-rebuilt
+semantic FAISS index had to be lazy-loaded from disk for its first-ever
+search in this process, concurrently with Ollama re-warming the model).
+The other 14/15 requests were fast and consistent — **P50/P70 are the
+steady-state numbers**; P100 here reflects real cold-start behavior, not
+noise, and is worth knowing for a live demo (consider a warm-up request
+before recording).
+
+**Retrieval stage vs. the 200ms budget: P50 11.0ms — ~18x under budget.**
+Full raw data: `backend/data/benchmark_results_voice.json`.
 
 ## Guardrails
 

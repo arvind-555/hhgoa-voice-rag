@@ -57,6 +57,7 @@ def _startup() -> None:
         timeout_seconds=settings.ollama_timeout_seconds,
         max_retries=settings.ollama_max_retries,
         num_predict=settings.ollama_num_predict,
+        num_ctx=settings.ollama_num_ctx,
     )
     harness = RagHarness(
         retriever=retriever,
