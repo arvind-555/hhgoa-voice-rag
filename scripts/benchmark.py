@@ -82,11 +82,15 @@ def run_text_mode(base_url: str, strategy: str, top_k: int, repeats: int) -> lis
                 if resp.status_code != 200:
                     print(f"  [warn] query={query!r} run={i} -> HTTP {resp.status_code}: {resp.text[:200]}")
                     continue
-                latency = resp.json()["latency"]
+                body = resp.json()
+                latency = body["latency"]
                 latency["wall_clock_ms"] = round(wall_ms, 2)
                 latency["query"] = query
+                latency["declined"] = body["declined"]
+                latency["decline_reason"] = body["decline_reason"]
+                latency["answer"] = body["answer"]
                 records.append(latency)
-                print(f"  {query[:50]!r:52} run={i} total={latency['total_ms']:.1f}ms retrieval_stage={latency.get('retrieval_stage_ms')}ms")
+                print(f"  {query[:50]!r:52} run={i} total={latency['total_ms']:.1f}ms retrieval_stage={latency.get('retrieval_stage_ms')}ms declined={body['declined']}")
     return records
 
 
@@ -111,11 +115,19 @@ def run_voice_mode(base_url: str, audio_dir: str, strategy: str, top_k: int, rep
                 if resp.status_code != 200:
                     print(f"  [warn] file={path.name} run={i} -> HTTP {resp.status_code}: {resp.text[:200]}")
                     continue
-                latency = resp.json()["latency"]
+                body = resp.json()
+                latency = body["latency"]
                 latency["wall_clock_ms"] = round(wall_ms, 2)
                 latency["query"] = path.name
+                latency["transcript"] = body["query"]
+                latency["declined"] = body["declined"]
+                latency["decline_reason"] = body["decline_reason"]
+                latency["answer"] = body["answer"]
                 records.append(latency)
-                print(f"  {path.name:30} run={i} total={latency['total_ms']:.1f}ms stt={latency.get('stt_ms')}ms")
+                print(
+                    f"  {path.name:30} run={i} total={latency['total_ms']:.1f}ms stt={latency.get('stt_ms')}ms "
+                    f"declined={body['declined']} transcript={body['query']!r}"
+                )
     return records
 
 

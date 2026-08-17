@@ -1,9 +1,17 @@
 """Build FAISS indices (one per chunking strategy) from a sample of the
 ai4bharat/MSMARCO-XI dataset.
 
-The dataset is 10M+ rows per language and each row embeds ~10 passages, so
-we stream it and take only `--limit` rows rather than downloading everything
-— plenty for a hackathon-scale demo corpus.
+Loading note: the dataset ships as one giant single-row-group parquet file
+PER LANGUAGE (e.g. train/hintrain.parquet is ~3.7GB / 778k rows in ONE
+parquet row group). `datasets.load_dataset(..., streaming=True)` tries to
+materialize that entire row group as one Arrow batch and reliably OOMs even
+on a machine with plenty of RAM free (confirmed: ArrowMemoryError on a
+1.3GB realloc). So instead of the `datasets` library, this script downloads
+one language's *validation* parquet file directly (~450-490MB, still one
+row group but small enough to decode in full) via `huggingface_hub`, then
+reads only the columns we need with pyarrow and takes the first `--limit`
+rows locally. The download is cached by huggingface_hub, so repeat runs
+with a different --limit don't re-download.
 
 Usage:
     python scripts/ingest.py --lang hi --limit 300 --strategies fixed semantic
@@ -18,7 +26,6 @@ Outputs, under backend/data/:
 from __future__ import annotations
 
 import argparse
-import itertools
 import json
 import sys
 from pathlib import Path
@@ -31,6 +38,36 @@ from app.config import get_settings  # noqa: E402
 from app.retrieval import StrategyIndex, embed_texts, get_embedder  # noqa: E402
 
 DATA_DIR = BACKEND_DIR / "data"
+
+REPO_ID = "ai4bharat/MSMARCO-XI"
+
+# MSMARCO-XI language config -> parquet filename prefix (see the repo's
+# train/*.parquet and validation/*.parquet file listing).
+LANG_PREFIX = {
+    "as": "asm", "bn": "ben", "gu": "guj", "hi": "hin", "kn": "kan",
+    "ml": "mal", "mr": "mar", "ne": "nep", "or": "ori", "pa": "pan",
+    "sa": "san", "ta": "tam", "te": "tel", "ur": "urd",
+}
+
+NEEDED_COLUMNS = ["query_id", "Eng_Query", "query", "passages"]
+
+
+def download_split_rows(lang: str, split: str, limit: int) -> list[dict]:
+    from huggingface_hub import hf_hub_download
+    import pyarrow.parquet as pq
+
+    prefix = LANG_PREFIX.get(lang, lang)
+    suffix = "train" if split == "train" else "val"
+    filename = f"{split}/{prefix}{suffix}.parquet"
+
+    print(f"Downloading {filename} from {REPO_ID} (cached after first run)...")
+    local_path = hf_hub_download(repo_id=REPO_ID, repo_type="dataset", filename=filename)
+    print(f"Downloaded to {local_path}")
+
+    pf = pq.ParquetFile(local_path)
+    print(f"Reading first {limit} of {pf.metadata.num_rows} rows (columns={NEEDED_COLUMNS})...")
+    batch = next(pf.iter_batches(batch_size=limit, columns=NEEDED_COLUMNS))
+    return batch.to_pylist()
 
 
 def extract_documents(row: dict, use_english: bool) -> list[tuple[str, str]]:
@@ -68,7 +105,12 @@ def selected_doc_ids(row: dict) -> list[str]:
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--lang", default="hi", help="MSMARCO-XI language config, e.g. hi, ta, bn")
-    parser.add_argument("--split", default="train")
+    parser.add_argument(
+        "--split",
+        default="validation",
+        choices=["train", "validation"],
+        help="validation files are ~450-490MB; train files are ~3.7GB and OOM on load, avoid unless necessary",
+    )
     parser.add_argument("--limit", type=int, default=300, help="number of dataset rows to pull")
     parser.add_argument("--strategies", nargs="+", default=["fixed", "semantic"])
     parser.add_argument("--fixed-chunk-size", type=int, default=120)
@@ -83,14 +125,9 @@ def main() -> None:
     )
     args = parser.parse_args()
 
-    from datasets import load_dataset  # imported here so --help doesn't need it installed
-
     settings = get_settings()
 
-    print(f"Streaming ai4bharat/MSMARCO-XI [{args.lang}/{args.split}], taking {args.limit} rows...")
-    ds = load_dataset("ai4bharat/MSMARCO-XI", args.lang, split=args.split, streaming=True)
-
-    rows = list(itertools.islice(ds, args.limit))
+    rows = download_split_rows(args.lang, args.split, args.limit)
     print(f"Pulled {len(rows)} rows.")
 
     documents: list[tuple[str, str]] = []
