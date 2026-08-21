@@ -5,7 +5,9 @@ import Recorder from "@/components/Recorder";
 import AnswerCard from "@/components/AnswerCard";
 import LatencyTable from "@/components/LatencyTable";
 import StageIndicator, { type Stage } from "@/components/StageIndicator";
+import StageChecklist, { type Flow } from "@/components/StageChecklist";
 import { queryText, queryVoice, type ChunkingStrategy, type QueryResponse } from "@/lib/api";
+import { playCompletionChime } from "@/lib/sound";
 
 export default function Home() {
   const [strategy, setStrategy] = useState<ChunkingStrategy>("semantic");
@@ -16,6 +18,7 @@ export default function Home() {
   const [result, setResult] = useState<QueryResponse | null>(null);
   const [resultVersion, setResultVersion] = useState(0);
   const [stage, setStage] = useState<Stage>("idle");
+  const [flow, setFlow] = useState<Flow | null>(null);
   const stageTimers = useRef<ReturnType<typeof setTimeout>[]>([]);
 
   // Neither backend endpoint streams progress (single blocking fetch), so
@@ -40,6 +43,7 @@ export default function Home() {
       setStage("done");
       setResult(res);
       setResultVersion((v) => v + 1);
+      playCompletionChime();
     } catch (err) {
       clearStageTimers();
       setStage("idle");
@@ -55,6 +59,7 @@ export default function Home() {
     setLoading(true);
     setError(null);
     setStage("retrieving");
+    setFlow("text");
     stageTimers.current.push(setTimeout(() => setStage("generating"), 400));
     try {
       const res = await queryText(textInput.trim(), strategy, topK);
@@ -62,6 +67,7 @@ export default function Home() {
       setStage("done");
       setResult(res);
       setResultVersion((v) => v + 1);
+      playCompletionChime();
     } catch (err) {
       clearStageTimers();
       setStage("idle");
@@ -105,7 +111,10 @@ export default function Home() {
 
         <Recorder
           onRecordingComplete={handleVoice}
-          onRecordingStateChange={(recording) => setStage(recording ? "recording" : "idle")}
+          onRecordingStateChange={(recording) => {
+            if (recording) setFlow("voice");
+            setStage(recording ? "recording" : "idle");
+          }}
           disabled={loading}
         />
 
@@ -123,6 +132,7 @@ export default function Home() {
         </form>
 
         <StageIndicator stage={stage} />
+        <StageChecklist stage={stage} flow={flow} />
         {error && <p className="error-text">{error}</p>}
       </section>
 
