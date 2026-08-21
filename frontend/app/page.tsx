@@ -43,53 +43,61 @@ export default function Home() {
   }
 
   return (
-    <main className="container">
-      <h1>Voice RAG — HH Goa 2026</h1>
-      <p className="subtitle">Sarvam STT → local retrieval (MSMARCO-XI) → local Ollama generation</p>
+    <main className="page">
+      <header className="app-header">
+        <div className="brand">
+          <span className="brand-mark" aria-hidden="true" />
+          <span className="brand-name">Voice RAG</span>
+        </div>
+        <h1>Ask anything, out loud.</h1>
+        <p className="subtitle">Sarvam STT → local retrieval (MSMARCO-XI) → local Ollama generation</p>
+      </header>
 
-      <div className="controls">
-        <label>
-          Chunking strategy
-          <select value={strategy} onChange={(e) => setStrategy(e.target.value as ChunkingStrategy)}>
-            <option value="semantic">semantic (sentence-boundary)</option>
-            <option value="fixed">fixed (size + overlap)</option>
-          </select>
-        </label>
-        <label>
-          top_k
+      <section className="composer">
+        <div className="controls">
+          <label>
+            Chunking strategy
+            <select value={strategy} onChange={(e) => setStrategy(e.target.value as ChunkingStrategy)}>
+              <option value="semantic">semantic (sentence-boundary)</option>
+              <option value="fixed">fixed (size + overlap)</option>
+            </select>
+          </label>
+          <label>
+            top_k
+            <input
+              type="number"
+              min={1}
+              max={20}
+              value={topK}
+              onChange={(e) => setTopK(Number(e.target.value))}
+            />
+          </label>
+        </div>
+
+        <Recorder onRecordingComplete={handleVoice} disabled={loading} />
+
+        <form onSubmit={handleTextSubmit} className="text-form">
           <input
-            type="number"
-            min={1}
-            max={20}
-            value={topK}
-            onChange={(e) => setTopK(Number(e.target.value))}
+            type="text"
+            placeholder="…or type a question instead of recording"
+            value={textInput}
+            onChange={(e) => setTextInput(e.target.value)}
+            disabled={loading}
           />
-        </label>
-      </div>
+          <button type="submit" disabled={loading || !textInput.trim()}>
+            Ask
+          </button>
+        </form>
 
-      <Recorder onRecordingComplete={handleVoice} disabled={loading} />
-
-      <form onSubmit={handleTextSubmit} className="text-form">
-        <input
-          type="text"
-          placeholder="…or type a question instead of recording"
-          value={textInput}
-          onChange={(e) => setTextInput(e.target.value)}
-          disabled={loading}
-        />
-        <button type="submit" disabled={loading || !textInput.trim()}>
-          Ask
-        </button>
-      </form>
-
-      {loading && <p className="status">Running pipeline…</p>}
-      {error && <p className="error-text">{error}</p>}
+        {loading && <p className="status">Running pipeline…</p>}
+        {error && <p className="error-text">{error}</p>}
+      </section>
 
       {result && (
-        <div className="results">
+        <section className="results">
           <AnswerCard result={result} />
           <LatencyTable latency={result.latency} />
-        </div>
+        </section>
       )}
     </main>
   );
