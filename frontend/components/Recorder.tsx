@@ -4,10 +4,11 @@ import { useRef, useState } from "react";
 
 interface RecorderProps {
   onRecordingComplete: (blob: Blob) => void;
+  onRecordingStateChange?: (recording: boolean) => void;
   disabled?: boolean;
 }
 
-export default function Recorder({ onRecordingComplete, disabled }: RecorderProps) {
+export default function Recorder({ onRecordingComplete, onRecordingStateChange, disabled }: RecorderProps) {
   const [isRecording, setIsRecording] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const mediaRecorderRef = useRef<MediaRecorder | null>(null);
@@ -37,6 +38,7 @@ export default function Recorder({ onRecordingComplete, disabled }: RecorderProp
       recorder.start();
       mediaRecorderRef.current = recorder;
       setIsRecording(true);
+      onRecordingStateChange?.(true);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not access microphone.");
     }
@@ -45,6 +47,7 @@ export default function Recorder({ onRecordingComplete, disabled }: RecorderProp
   function stopRecording() {
     mediaRecorderRef.current?.stop();
     setIsRecording(false);
+    onRecordingStateChange?.(false);
   }
 
   return (
@@ -82,12 +85,6 @@ export default function Recorder({ onRecordingComplete, disabled }: RecorderProp
         </span>
         <span className="record-button-label">{isRecording ? "Stop recording" : "Record question"}</span>
       </button>
-      {isRecording && (
-        <span className="recording-indicator">
-          <span className="live-dot" aria-hidden="true" />
-          Listening…
-        </span>
-      )}
       {error && <p className="error-text">{error}</p>}
     </div>
   );

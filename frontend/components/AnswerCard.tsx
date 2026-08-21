@@ -2,10 +2,17 @@ import type { QueryResponse } from "@/lib/api";
 
 export default function AnswerCard({ result }: { result: QueryResponse }) {
   const { guardrails } = result;
+  const guardrailsPassed = !guardrails.off_topic && guardrails.grounded;
 
   return (
     <article className="answer-card">
-      <p className="label">Query {result.transcribed ? "· transcribed from voice" : "· typed"}</p>
+      <p className="label">
+        <span
+          className={`guardrail-dot ${guardrailsPassed ? "guardrail-dot-ok" : "guardrail-dot-warn"}`}
+          aria-hidden="true"
+        />
+        Query {result.transcribed ? "· transcribed from voice" : "· typed"}
+      </p>
       <p className="query-text">{result.query}</p>
 
       {result.declined ? (

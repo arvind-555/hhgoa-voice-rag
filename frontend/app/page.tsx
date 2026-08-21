@@ -1,9 +1,10 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import Recorder from "@/components/Recorder";
 import AnswerCard from "@/components/AnswerCard";
 import LatencyTable from "@/components/LatencyTable";
+import StageIndicator, { type Stage } from "@/components/StageIndicator";
 import { queryText, queryVoice, type ChunkingStrategy, type QueryResponse } from "@/lib/api";
 
 export default function Home() {
@@ -13,14 +14,35 @@ export default function Home() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [result, setResult] = useState<QueryResponse | null>(null);
+  const [resultVersion, setResultVersion] = useState(0);
+  const [stage, setStage] = useState<Stage>("idle");
+  const stageTimers = useRef<ReturnType<typeof setTimeout>[]>([]);
+
+  // Neither backend endpoint streams progress (single blocking fetch), so
+  // "transcribing"/"retrieving" are shown for short fixed estimates that
+  // mirror the pipeline's real order, not real sub-timings. "generating"
+  // is real — it just means the fetch is still in flight. Any pending
+  // timer is cancelled the moment the real response lands.
+  function clearStageTimers() {
+    stageTimers.current.forEach(clearTimeout);
+    stageTimers.current = [];
+  }
 
   async function handleVoice(blob: Blob) {
     setLoading(true);
     setError(null);
+    setStage("transcribing");
+    stageTimers.current.push(setTimeout(() => setStage("retrieving"), 900));
+    stageTimers.current.push(setTimeout(() => setStage("generating"), 1200));
     try {
       const res = await queryVoice(blob, strategy, topK);
+      clearStageTimers();
+      setStage("done");
       setResult(res);
+      setResultVersion((v) => v + 1);
     } catch (err) {
+      clearStageTimers();
+      setStage("idle");
       setError(err instanceof Error ? err.message : "Voice query failed.");
     } finally {
       setLoading(false);
@@ -32,10 +54,17 @@ export default function Home() {
     if (!textInput.trim()) return;
     setLoading(true);
     setError(null);
+    setStage("retrieving");
+    stageTimers.current.push(setTimeout(() => setStage("generating"), 400));
     try {
       const res = await queryText(textInput.trim(), strategy, topK);
+      clearStageTimers();
+      setStage("done");
       setResult(res);
+      setResultVersion((v) => v + 1);
     } catch (err) {
+      clearStageTimers();
+      setStage("idle");
       setError(err instanceof Error ? err.message : "Text query failed.");
     } finally {
       setLoading(false);
@@ -74,7 +103,11 @@ export default function Home() {
           </label>
         </div>
 
-        <Recorder onRecordingComplete={handleVoice} disabled={loading} />
+        <Recorder
+          onRecordingComplete={handleVoice}
+          onRecordingStateChange={(recording) => setStage(recording ? "recording" : "idle")}
+          disabled={loading}
+        />
 
         <form onSubmit={handleTextSubmit} className="text-form">
           <input
@@ -89,12 +122,12 @@ export default function Home() {
           </button>
         </form>
 
-        {loading && <p className="status">Running pipeline…</p>}
+        <StageIndicator stage={stage} />
         {error && <p className="error-text">{error}</p>}
       </section>
 
       {result && (
-        <section className="results">
+        <section className="results results-in" key={resultVersion}>
           <AnswerCard result={result} />
           <LatencyTable latency={result.latency} />
         </section>
