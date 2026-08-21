@@ -243,11 +243,99 @@ Both are rule-based — no second LLM call:
   a normal response with `declined=true`, the retrieved chunks, and full
   latency data, since retrieval already succeeded and that's still useful.
 
-## Deployment (deferred)
+## Deployment
 
-- **Frontend:** Vercel — set `NEXT_PUBLIC_API_BASE_URL` to the deployed
-  backend URL.
-- **Backend:** Railway or Render, paid tier (avoids cold starts, since
-  Ollama + sentence-transformers need to stay warm in memory). Ollama must
-  either run as a sidecar on the same host or be reachable at
-  `OLLAMA_BASE_URL` — not yet wired up; local-only for now.
+**Frontend on Vercel, backend on my own machine, tunneled with ngrok.**
+
+The backend isn't deployed to a cloud host. Generation runs on a local
+Ollama instance using this machine's GPU (see "Model choice" above) —
+standard free/cheap hosting tiers (Railway, Render, Vercel functions, etc.)
+don't offer GPU, and running llama3.2:3b on CPU-only cloud hardware would
+tank latency and defeat the point of the GPU comparison this project
+already did. So for the demo, the backend + Ollama run locally and are
+exposed to the internet through an ngrok tunnel; only the frontend is
+actually deployed (Vercel).
+
+Trade-off: the live demo link only works while my machine, the backend,
+Ollama, and the tunnel are all running.
+
+### 1. Install ngrok and get a stable URL
+
+Chose ngrok over Cloudflare Tunnel here because Cloudflare's *stable*
+(named) tunnels require adding a domain you own to your Cloudflare
+account — extra setup and cost. ngrok's free plan includes one free
+**static domain** (e.g. `your-name.ngrok-free.app`) that stays the same
+across restarts, no domain purchase needed. (Cloudflare's zero-signup
+`trycloudflare.com` quick tunnels are free with no domain either, but hand
+you a random URL every time you restart — not stable.)
+
+```powershell
+# Windows (winget)
+winget install ngrok.ngrok
+# macOS: brew install ngrok/ngrok/ngrok
+# Linux: see https://ngrok.com/download
+```
+
+1. Sign up free at https://dashboard.ngrok.com/signup
+2. Grab your authtoken from https://dashboard.ngrok.com/get-started/your-authtoken
+   and run:
+   ```powershell
+   ngrok config add-authtoken <YOUR_AUTHTOKEN>
+   ```
+3. Claim your free static domain at https://dashboard.ngrok.com/domains
+   → "+ New Domain" (gives you something like
+   `crisp-lively-marlin.ngrok-free.app` — free, permanent, one per account).
+4. With the backend already running (`uvicorn app.main:app --port 8000`,
+   see "Backend setup" above), start the tunnel in a separate terminal:
+   ```powershell
+   ngrok http --url=https://<your-static-domain>.ngrok-free.app 8000
+   ```
+5. Verify: open `https://<your-static-domain>.ngrok-free.app/health` in a
+   browser — should return the same JSON as the local `/health` check.
+
+**Gotcha:** ngrok's free tier shows an HTML "you're about to visit..."
+interstitial on a browser's first request to the tunnel, which would
+otherwise break `fetch()` calls expecting JSON. `frontend/lib/api.ts`
+already sends the `ngrok-skip-browser-warning` header on every request to
+bypass this — no extra config needed, but worth knowing if you test the
+tunnel URL directly in a browser and see that page once.
+
+Keep both the `uvicorn` process and the `ngrok` process running for the
+duration of the demo — closing either one takes the live link down.
+
+### 2. Point the frontend at the tunnel
+
+`frontend/lib/api.ts` already reads the backend URL from
+`NEXT_PUBLIC_API_BASE_URL` (falls back to `http://localhost:8000` for
+local dev — see `frontend/.env.local.example`). Nothing to change in
+code; for the deployed frontend this gets set as a Vercel **project**
+environment variable (step 4), not in `.env.local` (that file isn't
+committed and Vercel builds from git, so it never sees it).
+
+### 3. Allow the deployed frontend's origin (CORS)
+
+The backend's CORS allow-list is `ALLOWED_ORIGINS` in `backend/.env`
+(comma-separated, defaults to `http://localhost:3000`). Once you have
+your Vercel URL (step 4), add it and restart `uvicorn`:
+
+```
+ALLOWED_ORIGINS=http://localhost:3000,https://your-app.vercel.app
+```
+
+### 4. Deploy the frontend to Vercel
+
+1. Push this repo to GitHub if you haven't (`origin/main` — already done).
+2. At https://vercel.com/new, import the repo and set the project **Root
+   Directory** to `frontend`.
+3. Under Project Settings → Environment Variables, add:
+   - `NEXT_PUBLIC_API_BASE_URL` = `https://<your-static-domain>.ngrok-free.app`
+4. Deploy. Vercel gives you a URL like `https://hhgoa-voice-rag.vercel.app`.
+5. Go back to step 3 and add that exact Vercel URL to `backend/.env`'s
+   `ALLOWED_ORIGINS`, restart `uvicorn`.
+6. Open the Vercel URL and confirm a query round-trips through the tunnel
+   to the local backend and back.
+
+If `NEXT_PUBLIC_API_BASE_URL` ever changes (e.g. the ngrok domain is
+reclaimed), update it in Vercel's dashboard and redeploy — Next.js inlines
+`NEXT_PUBLIC_*` vars at build time, so a redeploy (not just a page
+refresh) is required for the new value to take effect.

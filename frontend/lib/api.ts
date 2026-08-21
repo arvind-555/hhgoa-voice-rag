@@ -49,6 +49,12 @@ export interface ApiError {
 
 const API_BASE_URL = process.env.NEXT_PUBLIC_API_BASE_URL || "http://localhost:8000";
 
+// Bypasses ngrok's free-tier interstitial warning page, which otherwise
+// intercepts the first request per browser and returns HTML instead of
+// JSON when the backend is exposed via an ngrok tunnel. Harmless no-op
+// against a plain localhost backend or any other host.
+const NGROK_SKIP_HEADER = { "ngrok-skip-browser-warning": "true" };
+
 async function handleResponse(res: Response): Promise<QueryResponse> {
   if (!res.ok) {
     let detail = res.statusText;
@@ -70,7 +76,7 @@ export async function queryText(
 ): Promise<QueryResponse> {
   const res = await fetch(`${API_BASE_URL}/api/query`, {
     method: "POST",
-    headers: { "Content-Type": "application/json" },
+    headers: { "Content-Type": "application/json", ...NGROK_SKIP_HEADER },
     body: JSON.stringify({ query, chunking_strategy: chunkingStrategy, top_k: topK }),
   });
   return handleResponse(res);
@@ -88,6 +94,7 @@ export async function queryVoice(
 
   const res = await fetch(`${API_BASE_URL}/api/voice-query`, {
     method: "POST",
+    headers: NGROK_SKIP_HEADER,
     body: form,
   });
   return handleResponse(res);
